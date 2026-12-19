@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "spotifyremote",
+  "version": "${version}",
+  "name": "Spotify Remote",
+  "description": "Control Spotify, YouTube Music and any media player from inside Minecraft: now-playing HUD, seek, volume, shuffle/repeat and in-game song search.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.example.spotifyremote.SpotifyRemoteClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
