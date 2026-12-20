@@ -3,8 +3,7 @@
   "id": "spotifyremote",
   "version": "${version}",
   "name": "Spotify Remote",
-  "description": "Control Spotify, YouTube Music and any media player from inside Minecraft: now-playing HUD, seek, volume, shuffle/repeat and in-game song search.",
-  "license": "MIT",
+  "description": "Control Spotify (play/pause, next, previous) from inside Minecraft.",
   "environment": "client",
   "entrypoints": {
     "client": ["com.example.spotifyremote.SpotifyRemoteClient"]

@@ -3,25 +3,13 @@ package com.example.spotifyremote;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
-/**
- * "Lavender glass" look (see the HUD reference): capsule panels, glowing lilac rim,
- * top-light to bottom-dark violet body, white text, pink accent and four-point sparkles.
- * Every colour is respected through Glass.alpha (used for the pop animation).
- * To retheme the whole mod, change the constants below.
- */
+/** Lavender glass capsules with a soft glow and twinkling sparkles. Everything respects Glass.alpha. */
 public final class Glass {
-	/** Global opacity multiplier, 0..1. Set by the screen while animating. */
 	public static float alpha = 1f;
 
-	// ---- palette ----
 	public static final int WHITE = 0xFFFFFF;
-	public static final int DIM = 0xE3D9FF;      // secondary text
-	public static final int SOFT = 0xB9A8E8;     // hints
-	public static final int PINK = 0xFF7BE5;     // accent (active toggles, knob, sparkle core)
-	public static final int RIM = 0xE6D4C6FF;
-	public static final int BODY_TOP = 0xDCB59BF4;
-	public static final int BODY_BOT = 0xDC7656C8;
-	public static final int GLOW = 0x0A9D75FF;
+	public static final int SOFT = 0xEDE4FF;   // secondary text
+	public static final int MUTED = 0xCDBDF7;  // hint text
 
 	private Glass() {}
 
@@ -31,10 +19,10 @@ public final class Glass {
 	}
 
 	private static int lerp(int c1, int c2, float t) {
-		int a = (int) (((c1 >>> 24) & 0xFF) * (1 - t) + ((c2 >>> 24) & 0xFF) * t);
-		int r = (int) (((c1 >> 16) & 0xFF) * (1 - t) + ((c2 >> 16) & 0xFF) * t);
-		int g = (int) (((c1 >> 8) & 0xFF) * (1 - t) + ((c2 >> 8) & 0xFF) * t);
-		int b = (int) ((c1 & 0xFF) * (1 - t) + (c2 & 0xFF) * t);
+		int a = (int) (((c1 >>> 24) & 255) * (1 - t) + ((c2 >>> 24) & 255) * t);
+		int r = (int) (((c1 >> 16) & 255) * (1 - t) + ((c2 >> 16) & 255) * t);
+		int g = (int) (((c1 >> 8) & 255) * (1 - t) + ((c2 >> 8) & 255) * t);
+		int b = (int) ((c1 & 255) * (1 - t) + (c2 & 255) * t);
 		return (a << 24) | (r << 16) | (g << 8) | b;
 	}
 
@@ -46,15 +34,14 @@ public final class Glass {
 	}
 
 	public static void rounded(DrawContext ctx, int x, int y, int w, int h, int r, int argb) {
-		roundedV(ctx, x, y, w, h, r, argb, argb);
+		roundedGrad(ctx, x, y, w, h, r, argb, argb);
 	}
 
-	/** Rounded rectangle with a vertical colour gradient. */
-	public static void roundedV(DrawContext ctx, int x, int y, int w, int h, int r, int top, int bot) {
+	public static void roundedGrad(DrawContext ctx, int x, int y, int w, int h, int r, int top, int bottom) {
 		if (w <= 0 || h <= 0) return;
 		r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
 		for (int i = 0; i < h; i++) {
-			int c = a(lerp(top, bot, h <= 1 ? 0 : i / (float) (h - 1)));
+			int c = a(lerp(top, bottom, h <= 1 ? 0f : i / (float) (h - 1)));
 			if ((c >>> 24) == 0) continue;
 			int in = inset(i, h, r);
 			ctx.fill(x + in, y + i, x + w - in, y + i + 1, c);
@@ -67,7 +54,6 @@ public final class Glass {
 		ctx.fill(x1, y1, x2, y2, argb);
 	}
 
-	// ---- text ----
 	public static void text(DrawContext ctx, TextRenderer tr, String s, int x, int y, int rgb) {
 		int al = (int) (255 * alpha);
 		if (al < 12) return;
@@ -78,100 +64,84 @@ public final class Glass {
 		text(ctx, tr, s, cx - tr.getWidth(s) / 2, y, rgb);
 	}
 
-	/** Smaller text (scale < 1), x/y are the top-left of the scaled text. */
-	public static void textScaled(DrawContext ctx, TextRenderer tr, String s, int x, int y, int rgb, float scale) {
-		var m = ctx.getMatrices();
-		m.push();
-		m.translate(x, y, 0f);
-		m.scale(scale, scale, 1f);
-		text(ctx, tr, s, 0, 0, rgb);
-		m.pop();
+	// ------------------------------------------------------------------ shapes
+	private static void glow(DrawContext ctx, int x, int y, int w, int h, int r) {
+		for (int i = 5; i >= 1; i--) {
+			rounded(ctx, x - i, y - i, w + i * 2, h + i * 2, r + i, 0x12B79CFF);
+		}
 	}
 
-	// ---- shapes ----
-	/** Capsule / card: soft lilac glow, bright rim, violet body, top sheen. */
+	/** Big glass card (the panel). */
 	public static void panel(DrawContext ctx, int x, int y, int w, int h, int r) {
-		for (int i = 8; i >= 1; i--) {
-			rounded(ctx, x - i, y - i, w + i * 2, h + i * 2, r + i, GLOW);
-		}
-		rounded(ctx, x, y, w, h, r, RIM);
-		roundedV(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, BODY_TOP, BODY_BOT);
-		roundedV(ctx, x + 3, y + 2, w - 6, Math.max(4, h * 2 / 5), Math.max(2, r - 3), 0x40FFFFFF, 0x00FFFFFF);
+		glow(ctx, x, y, w, h, r);
+		rounded(ctx, x, y, w, h, r, 0xE6D8CCFF);                                   // bright lavender rim
+		roundedGrad(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, 0xC6B59BF6, 0xC46A4CCB); // body
+		rounded(ctx, x + 5, y + 2, w - 10, Math.max(4, h / 7), Math.max(2, r - 5), 0x24FFFFFF); // sheen
+		sparkles(ctx, x, y, w, h);
+	}
+
+	/** Small capsule (HUD, toast). Fully rounded ends. */
+	public static void capsule(DrawContext ctx, int x, int y, int w, int h) {
+		int r = h / 2;
+		glow(ctx, x, y, w, h, r);
+		rounded(ctx, x, y, w, h, r, 0xE6D8CCFF);
+		roundedGrad(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, 0xC8B59BF6, 0xC66A4CCB);
+		rounded(ctx, x + 6, y + 2, w - 12, Math.max(3, h / 3), Math.max(2, r - 5), 0x26FFFFFF);
+		sparkles(ctx, x, y, w, h);
 	}
 
 	public static void button(DrawContext ctx, int x, int y, int size, boolean hovered) {
 		int r = size / 2;
-		rounded(ctx, x, y, size, size, r, hovered ? 0xFFFFFFFF : 0xCCE0D3FF);
-		roundedV(ctx, x + 1, y + 1, size - 2, size - 2, r - 1,
-			hovered ? 0xE8C2A9FA : 0xB89A78E2, hovered ? 0xE88A66D8 : 0xB86B4BC0);
+		rounded(ctx, x, y, size, size, r, hovered ? 0xFFF3ECFF : 0xB8DDD0FF);
+		roundedGrad(ctx, x + 1, y + 1, size - 2, size - 2, r - 1,
+			hovered ? 0xE8BBA2F8 : 0xC8A68CF0, hovered ? 0xE8825FDB : 0xC8694BC9);
 	}
 
 	public static void pill(DrawContext ctx, int x, int y, int w, int h, boolean active, boolean hovered) {
 		int r = h / 2;
-		rounded(ctx, x, y, w, h, r, active ? 0xFFFFFFFF : (hovered ? 0xCCE0D3FF : 0x99D7C8FF));
-		roundedV(ctx, x + 1, y + 1, w - 2, h - 2, r - 1,
-			active ? 0xF0CDB8FF : (hovered ? 0x90B096F3 : 0x60A58AF0),
-			active ? 0xF09A78E6 : (hovered ? 0x907555CB : 0x606A4BBF));
+		rounded(ctx, x, y, w, h, r, active ? 0xFFF3ECFF : (hovered ? 0xD0E4D8FF : 0x90D4C4FF));
+		roundedGrad(ctx, x + 1, y + 1, w - 2, h - 2, r - 1,
+			active ? 0xF4C7ADFF : (hovered ? 0xB0A68CF0 : 0x80A08AE6),
+			active ? 0xF49873E8 : (hovered ? 0xB06A4BC9 : 0x806045BD));
 	}
 
-	/** Four-point star (concave), like the sparkles around the HUD capsules. */
-	public static void sparkle(DrawContext ctx, int cx, int cy, int r, int argb) {
-		rounded(ctx, cx - r - 1, cy - r - 1, r * 2 + 3, r * 2 + 3, r + 1, 0x14C9AEFF);
-		for (int dy = -r; dy <= r; dy++) {
-			double t = Math.abs(dy) / (double) r;
-			int hw = (int) Math.round(r * Math.pow(1 - Math.pow(t, 2.0 / 3.0), 1.5));
-			fill(ctx, cx - hw, cy + dy, cx + hw + 1, cy + dy + 1, argb);
-		}
-		fill(ctx, cx - 1, cy - 1, cx + 2, cy + 2, 0xFFFFFFFF);
+	/** Inset dark-violet text field background. */
+	public static void field(DrawContext ctx, int x, int y, int w, int h) {
+		int r = h / 2;
+		rounded(ctx, x, y, w, h, r, 0x8CD4C4FF);
+		rounded(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, 0x80301A66);
 	}
 
-	// ---- icons ----
-	public static void triangleRight(DrawContext ctx, int x, int cy, int halfH, int len, int rgb) {
+	// ------------------------------------------------------------------ sparkles
+	public static void sparkles(DrawContext ctx, int x, int y, int w, int h) {
+		double t = System.currentTimeMillis() / 450.0;
+		star(ctx, x - 9, y + h / 2, 4, (float) (0.75 + 0.25 * Math.sin(t)));
+		star(ctx, x + w + 9, y + h / 2 - 2, 4, (float) (0.75 + 0.25 * Math.sin(t + 1.9)));
+		star(ctx, x + w + 4, y + h / 2 + 9, 2, (float) (0.7 + 0.3 * Math.sin(t + 3.3)));
+	}
+
+	private static void star(DrawContext ctx, int cx, int cy, int r, float k) {
+		int al = Math.max(0, Math.min(255, (int) (255 * k)));
+		int core = (al << 24) | 0xF3EBFF;
+		int halo = ((int) (al * 0.25f) << 24) | 0xB79CFF;
+		fill(ctx, cx - 2, cy - 2, cx + 3, cy + 3, halo);
+		fill(ctx, cx - r, cy, cx + r + 1, cy + 1, core);
+		fill(ctx, cx, cy - r, cx + 1, cy + r + 1, core);
+		fill(ctx, cx - 1, cy - 1, cx + 2, cy + 2, core);
+	}
+
+	// ------------------------------------------------------------------ icons
+	public static void triangleRight(DrawContext ctx, int x, int cy, int halfH, int len) {
 		for (int dy = -halfH; dy <= halfH; dy++) {
 			int w = (int) Math.round(len * (1.0 - Math.abs(dy) / (double) (halfH + 1)));
-			fill(ctx, x, cy + dy, x + w, cy + dy + 1, 0xFF000000 | rgb);
+			fill(ctx, x, cy + dy, x + w, cy + dy + 1, 0xFFFFFFFF);
 		}
 	}
 
-	public static void triangleLeft(DrawContext ctx, int xRight, int cy, int halfH, int len, int rgb) {
+	public static void triangleLeft(DrawContext ctx, int xRight, int cy, int halfH, int len) {
 		for (int dy = -halfH; dy <= halfH; dy++) {
 			int w = (int) Math.round(len * (1.0 - Math.abs(dy) / (double) (halfH + 1)));
-			fill(ctx, xRight - w, cy + dy, xRight, cy + dy + 1, 0xFF000000 | rgb);
+			fill(ctx, xRight - w, cy + dy, xRight, cy + dy + 1, 0xFFFFFFFF);
 		}
-	}
-
-	/** Two crossing arrows. */
-	public static void iconShuffle(DrawContext ctx, int cx, int cy, int rgb) {
-		int c = 0xFF000000 | rgb;
-		for (int t = 0; t <= 8; t++) {
-			int yy = (int) Math.round(t * 6 / 8.0);
-			fill(ctx, cx - 4 + t, cy + 3 - yy, cx - 3 + t, cy + 4 - yy, c);
-			fill(ctx, cx - 4 + t, cy - 3 + yy, cx - 3 + t, cy - 2 + yy, c);
-		}
-		fill(ctx, cx + 2, cy - 4, cx + 5, cy - 3, c);
-		fill(ctx, cx + 4, cy - 4, cx + 5, cy - 1, c);
-		fill(ctx, cx + 2, cy + 4, cx + 5, cy + 5, c);
-		fill(ctx, cx + 4, cy + 2, cx + 5, cy + 5, c);
-	}
-
-	/** Loop arrow; one = true adds the "1" dot for repeat-one. */
-	public static void iconRepeat(DrawContext ctx, int cx, int cy, int rgb, boolean one) {
-		int c = 0xFF000000 | rgb;
-		fill(ctx, cx - 4, cy - 3, cx + 4, cy - 2, c);
-		fill(ctx, cx - 4, cy + 2, cx + 4, cy + 3, c);
-		fill(ctx, cx - 5, cy - 2, cx - 4, cy + 3, c);
-		fill(ctx, cx + 4, cy - 2, cx + 5, cy + 3, c);
-		fill(ctx, cx + 2, cy - 5, cx + 3, cy, c);   // arrow head
-		fill(ctx, cx + 3, cy - 4, cx + 4, cy - 1, c);
-		if (one) fill(ctx, cx - 1, cy - 1, cx + 1, cy + 2, c);
-	}
-
-	public static void iconMinus(DrawContext ctx, int cx, int cy, int rgb) {
-		fill(ctx, cx - 4, cy, cx + 4, cy + 1, 0xFF000000 | rgb);
-	}
-
-	public static void iconPlus(DrawContext ctx, int cx, int cy, int rgb) {
-		fill(ctx, cx - 4, cy, cx + 4, cy + 1, 0xFF000000 | rgb);
-		fill(ctx, cx, cy - 4, cx + 1, cy + 5, 0xFF000000 | rgb);
 	}
 }
