@@ -25,6 +25,7 @@ public class SpotifyRemoteClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		System.setProperty("java.awt.headless", "true"); // for thumbnail decoding (ImageIO)
+		Config.load();
 		playPause = reg("key.spotifyremote.playpause", GLFW.GLFW_KEY_BACKSLASH);
 		next = reg("key.spotifyremote.next", GLFW.GLFW_KEY_RIGHT_BRACKET);
 		prev = reg("key.spotifyremote.prev", GLFW.GLFW_KEY_LEFT_BRACKET);
@@ -38,8 +39,9 @@ public class SpotifyRemoteClient implements ClientModInitializer {
 			while (next.wasPressed()) act(MediaControl.Action.NEXT, "Next track");
 			while (prev.wasPressed()) act(MediaControl.Action.PREVIOUS, "Previous track");
 			while (toggleHud.wasPressed()) {
-				Hud.enabled = !Hud.enabled;
-				toast("Now-playing HUD: " + (Hud.enabled ? "on" : "off"));
+				Config.hud = !Config.hud;
+				Config.save();
+				toast("Now-playing HUD: " + (Config.hud ? "on" : "off"));
 			}
 			while (openPanel.wasPressed()) {
 				if (client.currentScreen == null) client.setScreen(new SpotifyScreen());

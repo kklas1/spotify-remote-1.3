@@ -62,13 +62,12 @@ public final class Images {
 		String path = s.coverPath();
 		if (path.equals(loadedPath)) return coverTex;
 		if (!path.equals(loadingPath)) {
-			loadingPath = path;
+			loadingPath = path; // cleared only when the render thread has finished with this load
 			IO.execute(() -> {
+				Path p = Path.of(path);
 				NativeImage ni = null;
 				try {
-					Path p = Path.of(path);
 					ni = NativeImage.read(new ByteArrayInputStream(Files.readAllBytes(p)));
-					Files.deleteIfExists(p);
 				} catch (Throwable e) {
 					SpotifyRemoteClient.LOGGER.warn("Cover load failed: {}", e.toString());
 				}
@@ -78,9 +77,10 @@ public final class Images {
 					Tex old = coverTex;
 					coverTex = img == null ? null : register(mc, img, "cover/");
 					loadedPath = path;
+					loadingPath = "";
 					if (old != null) mc.getTextureManager().destroyTexture(old.id());
+					try { Files.deleteIfExists(p); } catch (Exception ignored) {}
 				});
-				loadingPath = "";
 			});
 		}
 		return null;
@@ -101,6 +101,7 @@ public final class Images {
 						loading.remove(url);
 					});
 				} catch (Throwable e) {
+					SpotifyRemoteClient.LOGGER.warn("Thumbnail failed: {}", e.toString());
 					MinecraftClient.getInstance().execute(() -> { failed.add(url); loading.remove(url); });
 				}
 			});

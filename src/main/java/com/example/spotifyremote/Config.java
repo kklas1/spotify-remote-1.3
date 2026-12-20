@@ -1,62 +1,71 @@
 package com.example.spotifyremote;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** config/spotifyremote.json (created on first launch). */
+/** User settings, saved to config/spotifyremote.json. */
 public final class Config {
-	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static Config instance;
+	public static float hue = 258f;      // 0..360
+	public static float sat = 1f;        // 0..1.3
+	public static float bri = 1f;        // 0.4..1.2
+	public static float opacity = 0.78f; // 0.25..1
+	public static boolean hud = true;
+	public static boolean sparkles = true;
+	public static boolean hiddenBrowser = true;
 
-	/** Show the small now-playing pill on the game screen. */
-	public boolean hud = true;
-	/** top-left, top-center, top-right, bottom-left, bottom-center or bottom-right. */
-	public String hudCorner = "top-center";
-
-	/** In-game search: Spotify (free developer app: https://developer.spotify.com/dashboard). */
-	public String spotifyClientId = "";
-	public String spotifyClientSecret = "";
-	/** "app" opens spotify:track:... in the desktop app, "web" opens open.spotify.com in the browser. */
-	public String spotifyOpenMode = "app";
-
-	/** In-game search: YouTube Music uses a YouTube Data API v3 key (Google Cloud Console). */
-	public String youtubeApiKey = "";
-
-	/** Linux only: restrict playerctl to one player, e.g. "spotify" or "chromium". Empty = automatic. */
-	public String linuxPlayer = "";
+	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("spotifyremote.json");
 
 	private Config() {}
 
-	public static synchronized Config get() {
-		if (instance == null) instance = load();
-		return instance;
-	}
-
-	private static Path file() {
-		return FabricLoader.getInstance().getConfigDir().resolve("spotifyremote.json");
-	}
-
-	private static Config load() {
-		Path f = file();
+	public static void load() {
 		try {
-			if (Files.exists(f)) {
-				Config c = GSON.fromJson(Files.readString(f, StandardCharsets.UTF_8), Config.class);
-				if (c != null) return c;
+			if (Files.exists(FILE)) {
+				JsonObject j = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject();
+				hue = f(j, "hue", hue);
+				sat = f(j, "sat", sat);
+				bri = f(j, "bri", bri);
+				opacity = f(j, "opacity", opacity);
+				hud = b(j, "hud", hud);
+				sparkles = b(j, "sparkles", sparkles);
+				hiddenBrowser = b(j, "hiddenBrowser", hiddenBrowser);
 			}
 		} catch (Exception e) {
-			SpotifyRemoteClient.LOGGER.warn("Bad config, using defaults: {}", e.toString());
+			SpotifyRemoteClient.LOGGER.warn("Config load failed: {}", e.toString());
 		}
-		Config c = new Config();
+		Glass.applyTheme();
+	}
+
+	public static void save() {
 		try {
-			Files.createDirectories(f.getParent());
-			Files.writeString(f, GSON.toJson(c), StandardCharsets.UTF_8);
-		} catch (Exception ignored) {
+			JsonObject j = new JsonObject();
+			j.addProperty("hue", hue);
+			j.addProperty("sat", sat);
+			j.addProperty("bri", bri);
+			j.addProperty("opacity", opacity);
+			j.addProperty("hud", hud);
+			j.addProperty("sparkles", sparkles);
+			j.addProperty("hiddenBrowser", hiddenBrowser);
+			Files.writeString(FILE, j.toString());
+		} catch (Exception e) {
+			SpotifyRemoteClient.LOGGER.warn("Config save failed: {}", e.toString());
 		}
-		return c;
+	}
+
+	public static void resetColors() {
+		hue = 258f; sat = 1f; bri = 1f; opacity = 0.78f;
+		Glass.applyTheme();
+		save();
+	}
+
+	private static float f(JsonObject j, String k, float d) {
+		return j.has(k) && !j.get(k).isJsonNull() ? j.get(k).getAsFloat() : d;
+	}
+
+	private static boolean b(JsonObject j, String k, boolean d) {
+		return j.has(k) && !j.get(k).isJsonNull() ? j.get(k).getAsBoolean() : d;
 	}
 }

@@ -24,6 +24,7 @@ public final class NowPlaying {
 	private static volatile State state = NONE;
 	private static Process proc;
 	private static boolean hooked = false;
+	private static String lastErr = "";
 
 	private NowPlaying() {}
 
@@ -74,6 +75,11 @@ public final class NowPlaying {
 					JsonObject j = JsonParser.parseString(line).getAsJsonObject();
 					boolean active = j.has("active") && j.get("active").getAsBoolean();
 					if (!active) { state = NONE; continue; }
+					String ce = s(j, "coverErr");
+					if (!ce.isEmpty() && !ce.equals(lastErr)) {
+						lastErr = ce;
+						SpotifyRemoteClient.LOGGER.warn("Cover helper: {}", ce);
+					}
 					state = new State(true,
 						j.has("playing") && j.get("playing").getAsBoolean(),
 						s(j, "title"), s(j, "artist"),
@@ -127,6 +133,8 @@ function Get-BestSession($mgr) {
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 $lastKey = ''
 $lastCover = ''
+$lastErr = ''
+$tries = 0
 while ($true) {
   if (-not (Get-Process -Id $ParentPid)) { break }
   $out = @{ active = $false }
@@ -140,28 +148,36 @@ while ($true) {
       if ($key -ne $lastKey) {
         $lastKey = $key
         $lastCover = ''
+        $lastErr = ''
+        $tries = 0
+      }
+      if ($lastCover -eq '' -and $tries -lt 10) {
+        $tries++
         if ($props.Thumbnail) {
-          $st = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-          $ns = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st)
-          $ms = New-Object System.IO.MemoryStream
-          $ns.CopyTo($ms)
-          $ms.Position = 0
-          $img = [System.Drawing.Image]::FromStream($ms)
-          $side = [Math]::Min($img.Width, $img.Height)
-          $sx = [int](($img.Width - $side) / 2)
-          $sy = [int](($img.Height - $side) / 2)
-          $bmp = New-Object System.Drawing.Bitmap 128, 128
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.InterpolationMode = 'HighQualityBicubic'
-          $dest = New-Object System.Drawing.Rectangle 0, 0, 128, 128
-          $g.DrawImage($img, $dest, $sx, $sy, $side, $side, [System.Drawing.GraphicsUnit]::Pixel)
-          $g.Dispose()
-          $path = Join-Path $CoverDir ('cover_' + [Guid]::NewGuid().ToString('N') + '.png')
-          $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
-          $bmp.Dispose()
-          $img.Dispose()
-          $lastCover = $path
-        }
+          try {
+            $st = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+            $ns = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st)
+            $ms = New-Object System.IO.MemoryStream
+            $ns.CopyTo($ms)
+            $ms.Position = 0
+            $img = [System.Drawing.Image]::FromStream($ms)
+            $side = [Math]::Min($img.Width, $img.Height)
+            $sx = [int](($img.Width - $side) / 2)
+            $sy = [int](($img.Height - $side) / 2)
+            $bmp = New-Object System.Drawing.Bitmap 128, 128
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = 'HighQualityBicubic'
+            $dest = New-Object System.Drawing.Rectangle 0, 0, 128, 128
+            $g.DrawImage($img, $dest, $sx, $sy, $side, $side, [System.Drawing.GraphicsUnit]::Pixel)
+            $g.Dispose()
+            $path = Join-Path $CoverDir ('cover_' + [Guid]::NewGuid().ToString('N') + '.png')
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            $img.Dispose()
+            $lastCover = $path
+            $lastErr = ''
+          } catch { $lastErr = $_.Exception.Message }
+        } else { $lastErr = 'no thumbnail yet' }
       }
       $out = @{
         active = $true
@@ -171,6 +187,7 @@ while ($true) {
         pos = [int64]$tl.Position.TotalMilliseconds
         end = [int64]$tl.EndTime.TotalMilliseconds
         cover = $lastCover
+        coverErr = $lastErr
       }
     }
   } catch {}

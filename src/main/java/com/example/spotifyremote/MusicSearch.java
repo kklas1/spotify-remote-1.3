@@ -35,15 +35,17 @@ public final class MusicSearch {
 		return source == Source.YTMUSIC ? youtube(q) : itunes(q);
 	}
 
-	/** Opens the song in the browser (or Spotify app when inApp is true for Spotify results). */
+	/**
+	 * YT Music: plays in the hidden, reused browser window (no new tabs, no focus steal).
+	 * Spotify: opens Spotify's search page (you pick the song there), Shift = in the Spotify app.
+	 */
 	public static void open(Source source, Result r, boolean inApp) {
-		String uri;
 		if (source == Source.YTMUSIC) {
-			uri = "https://music.youtube.com/watch?v=" + r.id();
-		} else {
-			String q = (r.title() + " " + r.artist()).trim();
-			uri = (inApp ? "spotify:search:" : "https://open.spotify.com/search/") + encPath(q);
+			BrowserHost.playUrl("https://music.youtube.com/watch?v=" + r.id());
+			return;
 		}
+		String q = (r.title() + " " + r.artist()).trim();
+		String uri = (inApp ? "spotify:search:" : "https://open.spotify.com/search/") + encPath(q);
 		Util.getOperatingSystem().open(URI.create(uri));
 	}
 

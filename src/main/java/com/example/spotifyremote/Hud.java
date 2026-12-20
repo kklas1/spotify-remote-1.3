@@ -5,7 +5,6 @@ import net.minecraft.client.gui.DrawContext;
 
 /** Small lavender capsule at the top centre: cover + song title + artist while music is playing. */
 public final class Hud {
-	public static boolean enabled = true;
 	private static float fade = 0f;
 	private static long last = System.nanoTime();
 
@@ -18,7 +17,7 @@ public final class Hud {
 
 		MinecraftClient mc = MinecraftClient.getInstance();
 		NowPlaying.State s = NowPlaying.get();
-		boolean show = enabled && s.active() && s.playing() && !s.title().isEmpty()
+		boolean show = Config.hud && s.active() && s.playing() && !s.title().isEmpty()
 			&& !(mc.currentScreen instanceof SpotifyScreen);
 		fade = show ? Math.min(1f, fade + dt * 5f) : Math.max(0f, fade - dt * 5f);
 		if (fade <= 0.01f) return;

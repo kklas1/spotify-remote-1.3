@@ -1,8 +1,8 @@
-# Spotify Remote (Fabric, MC 1.21.1) - lavender glass UI, ไม่ต้อง Premium
+# Spotify Remote (Fabric, MC 1.21.1) - themeable lavender glass UI, ไม่ต้อง Premium
 
-U = เปิด/ปิดแผง (ค้นหาเพลง YT Music / Spotify, ปก, ปุ่มควบคุม)
+U = เปิด/ปิดแผง (ค้นหาเพลง, ปก, ปุ่มควบคุม, ปุ่มเฟือง = ตั้งค่าสี)
 H = เปิด/ปิด HUD แสดงปก+ชื่อเพลงด้านบนจอ
 \  = เล่น/หยุด   ]  = ถัดไป   [  = ก่อนหน้า
-(เปลี่ยนปุ่มได้ที่ Options > Controls > Spotify Remote)
 
-ใช้ได้กับ Spotify แอป, Spotify Web, YouTube Music ในเบราว์เซอร์ (Windows)
+YT Music: คลิกผลลัพธ์ = เล่นเบื้องหลังในเบราว์เซอร์เฉพาะ 1 หน้าต่างย่อไว้ (ไม่เปิดแท็บใหม่ ไม่เด้งทับเกม)
+ตั้งค่าเก็บที่ .minecraft/config/spotifyremote.json

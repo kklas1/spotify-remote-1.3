@@ -8,11 +8,23 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
-/** Lavender glass music panel: now playing + song search (YT Music / Spotify). Pops in at the top, no blur. */
+/** Themeable glass music panel: now playing, song search (YT Music / Spotify) and a colour settings page. */
 public class SpotifyScreen extends Screen {
-	private static final int W = 300, H = 218, TOP = 8;
+	private static final int W = 300, H = 224, TOP = 8;
 	private static final int ROWS = 4, ROW_H = 22;
 	private static final long ANIM_NS = 230_000_000L;
+
+	/** {hue, saturation, brightness} */
+	private static final float[][] PRESETS = {
+		{258, 1f, 1f},       // lavender
+		{320, 1f, 1f},       // pink
+		{205, 1f, 1f},       // sky
+		{155, 0.9f, 0.95f},  // mint
+		{20, 0.95f, 1f},     // peach
+		{350, 1.05f, 0.95f}, // rose
+		{45, 1f, 1f},        // gold
+		{0, 0f, 0.95f}       // mono
+	};
 
 	private static MusicSearch.Source source = MusicSearch.Source.YTMUSIC;
 	private static volatile List<MusicSearch.Result> ytResults = List.of();
@@ -23,6 +35,8 @@ public class SpotifyScreen extends Screen {
 	private long openAt = 0, closeAt = 0;
 	private boolean closing = false, animDone = false;
 	private int scroll = 0;
+	private boolean settingsOpen = false;
+	private int dragging = -1;
 
 	public SpotifyScreen() {
 		super(Text.literal("Music"));
@@ -44,6 +58,7 @@ public class SpotifyScreen extends Screen {
 		field.setMaxLength(80);
 		field.setPlaceholder(Text.literal("Search songs, press Enter"));
 		field.setText(old);
+		field.setVisible(!settingsOpen);
 		this.addSelectableChild(field);
 		if (openAt == 0) openAt = System.nanoTime();
 	}
@@ -53,6 +68,7 @@ public class SpotifyScreen extends Screen {
 		if (closing) return;
 		closing = true;
 		closeAt = System.nanoTime();
+		Config.save();
 	}
 
 	// ------------------------------------------------------------------ geometry
@@ -61,6 +77,17 @@ public class SpotifyScreen extends Screen {
 	private int btnX(int i) { return tx() + 64 + i * 32; }
 	private int btnY() { return TOP + 52; }
 	private int listY() { return TOP + 124; }
+	private int gearX() { return px() + W - 26; }
+	private int gearY() { return TOP + 8; }
+
+	// settings geometry
+	private int sliderX() { return px() + 84; }
+	private static final int SLIDER_W = 150;
+	private int sliderY(int i) { return TOP + 116 + i * 16; }
+	private int swatchX(int i) { return px() + 14 + i * 30; }
+	private int swatchY() { return TOP + 94; }
+	private int toggleY() { return TOP + 184; }
+	private int actionY() { return TOP + 204; }
 
 	private boolean inCircle(double mx, double my, int x, int y, int size) {
 		return Math.hypot(mx - (x + size / 2.0), my - (y + size / 2.0)) <= size / 2.0;
@@ -141,8 +168,11 @@ public class SpotifyScreen extends Screen {
 		} else {
 			title = "Nothing playing"; artist = "Play something in Spotify or YT Music";
 		}
-		Glass.text(ctx, textRenderer, textRenderer.trimToWidth(title, 210), tx, py + 13, Glass.WHITE);
-		Glass.text(ctx, textRenderer, textRenderer.trimToWidth(artist, 210), tx, py + 26, Glass.SOFT);
+		Glass.text(ctx, textRenderer, textRenderer.trimToWidth(title, 190), tx, py + 13, Glass.WHITE);
+		Glass.text(ctx, textRenderer, textRenderer.trimToWidth(artist, 190), tx, py + 26, Glass.SOFT);
+
+		// ---- settings gear
+		Glass.gear(ctx, gearX(), gearY(), ready && inCircle(mx, my, gearX(), gearY(), 16));
 
 		// ---- progress
 		long total = s.endMs();
@@ -171,6 +201,11 @@ public class SpotifyScreen extends Screen {
 		Glass.triangleRight(ctx, c2 - 5, cy, 3, 8);
 		Glass.fill(ctx, c2 + 3, cy - 3, c2 + 5, cy + 4, 0xFFFFFFFF);
 
+		if (settingsOpen) {
+			drawSettings(ctx, mx, my, ready);
+			return;
+		}
+
 		// ---- source tabs
 		int ty = py + 78;
 		boolean yt = source == MusicSearch.Source.YTMUSIC;
@@ -183,7 +218,6 @@ public class SpotifyScreen extends Screen {
 		Glass.field(ctx, px + 10, py + 98, W - 20, 18);
 		if (Glass.alpha > 0.95f) field.render(ctx, mx, my, delta);
 
-		// ---- results
 		drawResults(ctx, mx, my, ready);
 
 		String n = note;
@@ -196,8 +230,8 @@ public class SpotifyScreen extends Screen {
 		if (list.isEmpty()) {
 			boolean yt = source == MusicSearch.Source.YTMUSIC;
 			Glass.text(ctx, textRenderer, "Type a song, press Enter", px + 14, ly + 6, Glass.SOFT);
-			Glass.text(ctx, textRenderer, yt ? "Click a result: plays in YouTube Music (browser)"
-				: "Click a result: opens Spotify Web (Shift = app)", px + 14, ly + 20, Glass.MUTED);
+			Glass.text(ctx, textRenderer, yt ? "Click a result: plays quietly in the background"
+				: "Click a result: opens Spotify search (Shift = app)", px + 14, ly + 20, Glass.MUTED);
 			return;
 		}
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, list.size() - ROWS)));
@@ -209,7 +243,6 @@ public class SpotifyScreen extends Screen {
 			boolean hov = ready && inRect(mx, my, px + 10, y, W - 20, ROW_H - 1);
 			if (hov) Glass.rounded(ctx, px + 10, y, W - 20, ROW_H - 1, 8, 0x40FFFFFF);
 
-			// thumbnail
 			Glass.rounded(ctx, px + 13, y + 1, 19, 19, 4, 0xB0F3ECFF);
 			Images.Tex t = Images.thumb(r.thumbUrl());
 			if (t != null) Images.drawSquare(ctx, t, px + 14, y + 2, 17);
@@ -220,6 +253,123 @@ public class SpotifyScreen extends Screen {
 			Glass.text(ctx, textRenderer, textRenderer.trimToWidth(r.artist(), textW), px + 38, y + 12, Glass.SOFT);
 			if (durW > 0) Glass.text(ctx, textRenderer, r.duration(), px + W - 14 - (durW - 6), y + 7, Glass.MUTED);
 		}
+	}
+
+	// ------------------------------------------------------------------ settings page
+	private float sliderValue(int k) {
+		return switch (k) {
+			case 0 -> Config.hue / 360f;
+			case 1 -> Math.min(1f, Config.sat / 1.3f);
+			case 2 -> (Config.bri - 0.4f) / 0.8f;
+			default -> (Config.opacity - 0.25f) / 0.75f;
+		};
+	}
+
+	private void setSlider(int k, float t) {
+		t = Math.max(0f, Math.min(1f, t));
+		switch (k) {
+			case 0 -> Config.hue = t * 360f;
+			case 1 -> Config.sat = t * 1.3f;
+			case 2 -> Config.bri = 0.4f + 0.8f * t;
+			default -> Config.opacity = 0.25f + 0.75f * t;
+		}
+		Glass.applyTheme();
+	}
+
+	private void drawSlider(DrawContext ctx, int kind, int x, int y, int w, float v) {
+		int ty = y + 4;
+		float hue = Config.hue / 360f;
+		for (int i = 0; i < w; i++) {
+			float t = i / (float) (w - 1);
+			int rgb, al = 0xFF;
+			switch (kind) {
+				case 0 -> rgb = Glass.hsb(t, 0.65f, 1f);
+				case 1 -> rgb = Glass.hsb(hue, t, 0.95f);
+				case 2 -> rgb = Glass.hsb(hue, 0.55f * Math.min(1f, Config.sat), 0.3f + 0.7f * t);
+				default -> { rgb = Glass.hsb(hue, 0.5f, 0.95f); al = (int) (40 + 215 * t); }
+			}
+			int cut = (i < 2 || i >= w - 2) ? 1 : 0;
+			Glass.fill(ctx, x + i, ty + cut, x + i + 1, ty + 6 - cut, (al << 24) | rgb);
+		}
+		int kx = x + Math.round(v * (w - 1));
+		Glass.rounded(ctx, kx - 4, ty - 1, 8, 8, 4, 0xFFFFFFFF);
+		Glass.rounded(ctx, kx - 2, ty + 1, 4, 4, 2, 0xFF000000 | Glass.hsb(hue, 0.6f, 0.85f));
+	}
+
+	private void drawToggle(DrawContext ctx, int x, int y, int w, String label, boolean on, int mx, int my, boolean ready) {
+		Glass.pill(ctx, x, y, w, 16, on, ready && inRect(mx, my, x, y, w, 16));
+		Glass.textCentered(ctx, textRenderer, label + (on ? ": on" : ": off"), x + w / 2, y + 4, Glass.WHITE);
+	}
+
+	private void drawAction(DrawContext ctx, int x, int y, int w, String label, int mx, int my, boolean ready) {
+		Glass.pill(ctx, x, y, w, 16, false, ready && inRect(mx, my, x, y, w, 16));
+		Glass.textCentered(ctx, textRenderer, label, x + w / 2, y + 4, Glass.WHITE);
+	}
+
+	private void drawSettings(DrawContext ctx, int mx, int my, boolean ready) {
+		int px = px(), py = TOP;
+		Glass.text(ctx, textRenderer, "Theme colors", px + 14, py + 80, Glass.WHITE);
+
+		// presets
+		for (int i = 0; i < PRESETS.length; i++) {
+			float[] p = PRESETS[i];
+			int x = swatchX(i), y = swatchY();
+			boolean sel = Math.abs(Config.hue - p[0]) < 1f && Math.abs(Config.sat - p[1]) < 0.03f && Math.abs(Config.bri - p[2]) < 0.03f;
+			Glass.rounded(ctx, x - 1, y - 1, 18, 18, 9, sel ? 0xFFFFFFFF : (ready && inCircle(mx, my, x, y, 16) ? 0xCCFFFFFF : 0x66FFFFFF));
+			Glass.rounded(ctx, x, y, 16, 16, 8, 0xFF000000 | Glass.hsb(p[0] / 360f, 0.55f * p[1], 0.92f * p[2]));
+		}
+
+		// sliders
+		String[] names = { "Hue", "Saturation", "Brightness", "Opacity" };
+		for (int k = 0; k < 4; k++) {
+			int y = sliderY(k);
+			Glass.text(ctx, textRenderer, names[k], px + 14, y + 3, Glass.SOFT);
+			drawSlider(ctx, k, sliderX(), y, SLIDER_W, sliderValue(k));
+			String val = k == 0 ? String.valueOf(Math.round(Config.hue))
+				: String.valueOf(Math.round((k == 1 ? Config.sat : k == 2 ? Config.bri : Config.opacity) * 100)) + "%";
+			Glass.text(ctx, textRenderer, val, px + W - 14 - textRenderer.getWidth(val), y + 3, Glass.MUTED);
+		}
+
+		// toggles
+		int ty = toggleY();
+		drawToggle(ctx, px + 12, ty, 70, "HUD", Config.hud, mx, my, ready);
+		drawToggle(ctx, px + 90, ty, 86, "Sparkles", Config.sparkles, mx, my, ready);
+		drawToggle(ctx, px + 184, ty, 104, "Hide browser", Config.hiddenBrowser, mx, my, ready);
+
+		// actions
+		int ay = actionY();
+		drawAction(ctx, px + 12, ay, 78, "Reset colors", mx, my, ready);
+		drawAction(ctx, px + 98, ay, 84, "Open browser", mx, my, ready);
+		drawAction(ctx, px + 190, ay, 88, "Close browser", mx, my, ready);
+	}
+
+	private boolean settingsClick(double mx, double my) {
+		int px = px();
+		for (int i = 0; i < PRESETS.length; i++) {
+			if (inCircle(mx, my, swatchX(i), swatchY(), 16)) {
+				Config.hue = PRESETS[i][0]; Config.sat = PRESETS[i][1]; Config.bri = PRESETS[i][2];
+				Glass.applyTheme();
+				Config.save();
+				return true;
+			}
+		}
+		for (int k = 0; k < 4; k++) {
+			if (inRect(mx, my, sliderX() - 4, sliderY(k), SLIDER_W + 8, 14)) {
+				dragging = k;
+				setSlider(k, (float) ((mx - sliderX()) / (SLIDER_W - 1)));
+				return true;
+			}
+		}
+		int ty = toggleY();
+		if (inRect(mx, my, px + 12, ty, 70, 16)) { Config.hud = !Config.hud; Config.save(); return true; }
+		if (inRect(mx, my, px + 90, ty, 86, 16)) { Config.sparkles = !Config.sparkles; Config.save(); return true; }
+		if (inRect(mx, my, px + 184, ty, 104, 16)) { Config.hiddenBrowser = !Config.hiddenBrowser; Config.save(); return true; }
+
+		int ay = actionY();
+		if (inRect(mx, my, px + 12, ay, 78, 16)) { Config.resetColors(); return true; }
+		if (inRect(mx, my, px + 98, ay, 84, 16)) { BrowserHost.showWindow(); return true; }
+		if (inRect(mx, my, px + 190, ay, 88, 16)) { BrowserHost.closeAsync(); return true; }
+		return true;
 	}
 
 	// ------------------------------------------------------------------ input
@@ -259,6 +409,14 @@ public class SpotifyScreen extends Screen {
 			}
 		}
 
+		if (inCircle(mx, my, gearX(), gearY(), 16)) {
+			settingsOpen = !settingsOpen;
+			field.setVisible(!settingsOpen);
+			if (settingsOpen) { field.setFocused(false); this.setFocused(null); } else Config.save();
+			return true;
+		}
+		if (settingsOpen) return settingsClick(mx, my);
+
 		int ty = py + 78;
 		if (inRect(mx, my, px + 10, ty, 64, 16)) { source = MusicSearch.Source.YTMUSIC; scroll = 0; note = ""; return true; }
 		if (inRect(mx, my, px + 78, ty, 64, 16)) { source = MusicSearch.Source.SPOTIFY; scroll = 0; note = ""; return true; }
@@ -271,7 +429,7 @@ public class SpotifyScreen extends Screen {
 				MusicSearch.Result r = list.get(idx);
 				try {
 					MusicSearch.open(source, r, Screen.hasShiftDown());
-					SpotifyRemoteClient.toast(source == MusicSearch.Source.YTMUSIC ? "Opening in YouTube Music..." : "Opening in Spotify...");
+					SpotifyRemoteClient.toast(source == MusicSearch.Source.YTMUSIC ? "Playing: " + r.title() : "Opening Spotify...");
 				} catch (Exception e) {
 					SpotifyRemoteClient.toast("Could not open browser");
 				}
@@ -282,7 +440,27 @@ public class SpotifyScreen extends Screen {
 	}
 
 	@Override
+	public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+		if (dragging >= 0) {
+			setSlider(dragging, (float) ((mx - sliderX()) / (SLIDER_W - 1)));
+			return true;
+		}
+		return super.mouseDragged(mx, my, button, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(double mx, double my, int button) {
+		if (dragging >= 0) {
+			dragging = -1;
+			Config.save();
+			return true;
+		}
+		return super.mouseReleased(mx, my, button);
+	}
+
+	@Override
 	public boolean mouseScrolled(double mx, double my, double hAmount, double vAmount) {
+		if (settingsOpen) return true;
 		scroll = Math.max(0, Math.min(scroll - (int) Math.signum(vAmount), Math.max(0, current().size() - ROWS)));
 		return true;
 	}
@@ -291,7 +469,7 @@ public class SpotifyScreen extends Screen {
 	public boolean keyPressed(int key, int scan, int mods) {
 		if (closing) return true;
 		if (key == GLFW.GLFW_KEY_ESCAPE) { close(); return true; }
-		boolean typing = field.isFocused();
+		boolean typing = !settingsOpen && field.isFocused();
 		if (typing && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
 			runSearch();
 			return true;
